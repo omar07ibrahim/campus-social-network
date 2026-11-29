@@ -26,8 +26,9 @@ class LLMClient(Protocol):
 
     model: str
 
-    def complete(self, system: str, user: str) -> str:
-        """Return the model's text answer, or raise ``LLMError``."""
+    def complete(self, system: str, user: str, json_schema: dict | None = None) -> str:
+        """Return the model's text answer, or raise ``LLMError``. ``json_schema`` asks the
+        server to constrain the answer to that schema when it supports it."""
         ...
 
 
@@ -48,19 +49,32 @@ class OpenAICompatibleClient:
         self.timeout = timeout
         self._transport = transport  # tests inject a fake transport
 
-    def complete(self, system: str, user: str) -> str:
-        """Send one system + user message and return the reply text."""
+    def complete(self, system: str, user: str, json_schema: dict | None = None) -> str:
+        """Send one system + user message and return the reply text.
+
+        With ``json_schema`` the request uses OpenAI-style structured output
+        (``response_format: json_schema``), which Ollama, LM Studio and OpenAI support.
+        Small local models otherwise often return broken JSON. A server that rejects the
+        option with 400 is asked once more without it.
+        """
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
-        payload = {
+        payload: dict = {
             "model": self.model,
             "temperature": 0.2,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         }
+        if json_schema is not None:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "answer", "strict": True, "schema": json_schema},
+            }
         try:
             with httpx.Client(timeout=self.timeout, transport=self._transport) as http:
-                response = http.post(
-                    f"{self.base_url}/chat/completions", json=payload, headers=headers
-                )
+                url = f"{self.base_url}/chat/completions"
+                response = http.post(url, json=payload, headers=headers)
+                if response.status_code == 400 and "response_format" in payload:
+                    payload.pop("response_format")
+                    response = http.post(url, json=payload, headers=headers)
                 response.raise_for_status()
                 return response.json()["choices"][0]["message"]["content"]
         except httpx.TimeoutException as exc:
