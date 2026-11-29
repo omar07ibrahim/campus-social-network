@@ -8,6 +8,8 @@ from app.models import Group, GroupMembership, User
 from app.security import create_access_token, hash_password
 
 PASSWORD = "campus123"
+# bcrypt is slow on purpose; hash once and reuse it for every test user.
+PASSWORD_HASH = hash_password(PASSWORD)
 
 
 @pytest.fixture
@@ -35,7 +37,7 @@ def make_user(session):
         user = User(
             email=f"{name.lower()}@mbzuai.ac.ae",
             display_name=name,
-            password_hash=hash_password(PASSWORD),
+            password_hash=PASSWORD_HASH,
             role=role,
         )
         session.add(user)
