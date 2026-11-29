@@ -1,6 +1,6 @@
 # ADR-04: Collaboration and Concurrent Editing Approach
 
-- **Status:** Accepted
+- **Status:** Accepted — implemented in Assignment 2 (2026-11-29)
 - **Owner:** Omar
 - **Date:** 2026-10-05 (first draft 2026-09-29)
 - **Feasibility review:** Makar — conditional UPDATE on a version column is straightforward
@@ -38,3 +38,21 @@ conditional `UPDATE … WHERE version = ?`. The Realtime hub sends `draft.presen
 - **Negative:** The rich-text editor must show a side-by-side merge view — extra frontend work.
 - **Later:** If simultaneous typing becomes a real need, Option 2 can replace the draft
   editor only; the REST contract for publishing stays the same.
+
+## Assignment 2 implementation (2026-11-29)
+Built as decided:
+- `PUT /drafts/{id}` and `POST /drafts/{id}/publish` use one conditional
+  `UPDATE … WHERE version = :v` (SQLite), returning 409 with `current` on a stale version.
+- The Realtime hub (`backend/app/realtime.py`) sends `draft.presence` and `draft.updated`, and
+  checks officer status **for every message**, not only on subscribe, so a demoted officer stops
+  receiving at once.
+- The editor (`DraftEditorPage.tsx`) warns when someone saved while you have unsaved edits and
+  shows a side-by-side merge view on 409.
+
+Changes from the plan:
+- The WebSocket authenticates with the JWT as a query parameter instead of a session cookie (ADR-05).
+- The hub runs inside the single API process (no Redis); acceptable for one process, listed as
+  a limitation.
+- Clients do not get missed events replayed; they refetch over REST after reconnecting.
+
+Evidence: `backend/tests/test_drafts.py`, `backend/tests/test_websocket.py`; Demo 4 and 7.
