@@ -1,6 +1,6 @@
 # ADR-01: Audience Visibility and Access-Control Policy
 
-- **Status:** Accepted
+- **Status:** Accepted — updated 2026-11-29 with what was built (see "Assignment 2 implementation")
 - **Owner:** Salama
 - **Date:** 2026-10-05 (first draft 2026-09-29)
 - **Feasibility review:** Makar (backend), Omar (frontend) — buildable in FastAPI as one
@@ -59,3 +59,21 @@ REST responses, WebSocket events and text sent to the LLM — otherwise group-on
   by Student Affairs.
 - **Open:** How the first `student_affairs` account is created — planned as a seed/admin
   script, not an API endpoint (open question Q-2).
+
+## Assignment 2 implementation (2026-11-29)
+Built as decided, in `backend/app/policy.py`, with these changes found during implementation:
+- **Moderators can open any post**, including group-only posts they are not members of.
+  Without this, a moderator could not act on a report about a group-only post (found by a
+  failing test). Group-only posts still do not appear in a moderator's feed.
+- **Invisible posts answer 404, not 403**, everywhere (posts, comments, reports, summaries), so
+  a hand-crafted request cannot even learn that a group post exists.
+- **"Remove" and "hide" are one action.** Officers and moderators both *hide*; the content is
+  kept so every decision can be appealed.
+- **Campus posts may name a group**, so officers can publish a group announcement to the whole
+  campus from a shared draft; group-only posts still require membership.
+- **Live messages follow the same rules:** the WebSocket hub calls the Access Policy for every
+  subscription and every message, and rechecks a user's channels as soon as their membership or
+  officer role changes (`docs/websocket.md`).
+- **Not built:** escalating an appeal to Student Affairs when only one moderator exists (R6).
+
+Evidence: `backend/tests/test_access.py`, `test_moderation.py`, `test_websocket.py`.
