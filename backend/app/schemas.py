@@ -267,3 +267,26 @@ class ConflictResponse(BaseModel):
     detail: str = Field(examples=["The draft changed since you loaded it"])
     code: Literal["version_conflict", "already_published"]
     current: DraftOut
+
+
+# --- AI summaries -------------------------------------------------------------
+
+
+class SummaryPointOut(BaseModel):
+    """One summary sentence with the comments it is based on."""
+
+    text: str = Field(examples=["Most people prefer Thursday at 6pm."])
+    source_comment_ids: list[int] = Field(examples=[[3, 4, 19]])
+
+
+class SummaryOut(BaseModel):
+    """A checked, stored AI summary."""
+
+    id: int
+    post_id: int
+    points: list[SummaryPointOut]
+    comment_count: int = Field(description="Comments in the thread when it was generated")
+    model: str = Field(examples=["qwen2.5-7b-instruct"])
+    flag_count: int
+    created_at: datetime
+    label: str = "AI-generated summary - check the linked comments"

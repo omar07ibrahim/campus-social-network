@@ -89,10 +89,11 @@ removes it from the hub silently.
 
 ### REST error format (for comparison)
 
-422 validation errors use FastAPI's standard shape
-(`{"detail": [{"type", "loc", "msg", "input"}]}`). Every other REST error is
-`{"detail": "<message>", "code": "<code>"}`, and a stale draft save adds `current` (the
-latest draft). All codes are listed per endpoint in `docs/openapi.json`.
+422 errors from request validation (wrong types, missing fields, length limits declared on
+the model) use FastAPI's standard shape (`{"detail": [{"type", "loc", "msg", "input"}]}`).
+Every other REST error — including the business-rule 422s `invalid_length` (post text after
+cleaning) and `too_few_comments` — is `{"detail": "<message>", "code": "<code>"}`, and a stale
+draft save adds `current` (the latest draft). All codes are listed per endpoint in `docs/openapi.json`.
 
 ## The three situations from the brief
 
