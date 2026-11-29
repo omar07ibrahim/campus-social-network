@@ -72,8 +72,9 @@ check". This is evidence for single-user latency only, not for the 200-user targ
 5. **Missed live events are not replayed;** clients refetch over REST after reconnecting.
 6. **Moderators can open any group-only post** (needed to act on reports) — a deliberate privacy trade-off (ADR-01).
 7. **No database migrations:** schema changes require `python -m scripts.seed --reset`.
-8. **AI summary quality depends on the model;** small local models often produce points that fail
-   the citation check, which the user sees as "could not verify" (502) rather than a bad summary.
+8. **AI citations can be too broad:** with a small local model (`qwen2.5:3b`) every summary was
+   accepted after we switched to structured output, but some points cite more comments than they
+   use. The check proves cited comments exist, not that each one supports the point (ADR-02).
 9. **Feed pagination** exists in the API only; the UI loads the newest 50 posts.
 10. The rich-text editor logs a harmless TipTap console warning ("TextSelection endpoint not
     pointing into a node with inline content") when its content is replaced programmatically.
