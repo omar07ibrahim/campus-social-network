@@ -87,16 +87,37 @@ def build_user_message(comments: list[Comment]) -> str:
     return json.dumps({"comments": rows}, ensure_ascii=False)
 
 
-def check_output(raw: str, allowed_ids: set[int]) -> list[SummaryPoint]:
-    """Parse and validate the model's answer; raise ``UnusableOutput`` if nothing is usable."""
-    text = raw.strip()
+def _parse_json_answer(raw: str) -> object:
+    """Extract the JSON object from a model reply.
+
+    Reasoning models (for example K2 Think, DeepSeek-R1, Qwen3) put their chain of thought in
+    a ``<think>...</think>`` block before the answer, and many models wrap JSON in a Markdown
+    fence or add a sentence around it. Those wrappers are removed; the JSON itself is then
+    validated as strictly as before.
+    """
+    text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
+    if "</think>" in text:  # opening tag sent by the chat template, not in the reply
+        text = text.rsplit("</think>", 1)[1]
+    text = text.strip()
     fenced = re.match(r"^```(?:json)?\s*(.*?)\s*```$", text, re.DOTALL)
-    if fenced:  # many local models wrap JSON in a Markdown fence despite instructions
+    if fenced:
         text = fenced.group(1)
     try:
-        data = json.loads(text)
+        return json.loads(text)
+    except ValueError:
+        pass
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end <= start:
+        raise UnusableOutput("not JSON")
+    try:
+        return json.loads(text[start : end + 1])
     except ValueError as exc:
         raise UnusableOutput("not JSON") from exc
+
+
+def check_output(raw: str, allowed_ids: set[int]) -> list[SummaryPoint]:
+    """Parse and validate the model's answer; raise ``UnusableOutput`` if nothing is usable."""
+    data = _parse_json_answer(raw)
     raw_points = data.get("points") if isinstance(data, dict) else None
     if not isinstance(raw_points, list):
         raise UnusableOutput("no points list")
