@@ -69,6 +69,7 @@ Summaries call an **OpenAI-compatible chat-completions API from the backend only
 | **Ollama (tested with `qwen2.5:3b`)** — `ollama pull qwen2.5:3b` | `LLM_BASE_URL=http://localhost:11434/v1`, `LLM_MODEL=qwen2.5:3b` |
 | **LM Studio** — load e.g. *Qwen2.5 7B Instruct*, start the local server | `LLM_BASE_URL=http://localhost:1234/v1`, `LLM_MODEL=<model id shown by LM Studio>` |
 | **Hosted API** (your own key) | `LLM_BASE_URL=https://api.openai.com/v1`, `LLM_MODEL=gpt-4o-mini`, `LLM_API_KEY=sk-…` |
+| **Hosted reasoning model** (e.g. K2 Think, your own key) | `LLM_BASE_URL=<provider URL ending in /v1>`, `LLM_MODEL=<id from GET /v1/models>`, `LLM_API_KEY=…`, `LLM_TIMEOUT_SECONDS=60` (reasoning takes longer; `<think>` blocks in the reply are removed before the output check) |
 
 `LLM_TIMEOUT_SECONDS` (default 20) limits every model call. The first call after a local model
 starts can take longer while the model loads; click *Summarise* again or raise the timeout. With no model configured, or the
