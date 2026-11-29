@@ -1,0 +1,1 @@
+"""CampusConnect backend package (FastAPI)."""
