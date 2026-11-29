@@ -32,6 +32,31 @@ Rules: 3 to 6 points; each point under 300 characters; every point cites the ids
 comments it is based on, using only ids from the input; do not invent facts."""
 
 
+# Structured-output schema sent with the request; check_output still validates everything,
+# because not every server enforces it.
+SUMMARY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "points": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": MAX_POINTS,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "text": {"type": "string"},
+                    "source_comment_ids": {"type": "array", "items": {"type": "integer"}},
+                },
+                "required": ["text", "source_comment_ids"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["points"],
+    "additionalProperties": False,
+}
+
+
 @dataclass
 class SummaryPoint:
     """One checked summary sentence and the comments that support it."""
@@ -110,7 +135,7 @@ def summarize_thread(db: Session, user: User, post_id: int, llm: LLMClient | Non
     if llm is None:
         raise APIError(503, "ai_not_configured", "AI summaries are switched off on this server")
     try:
-        raw = llm.complete(SYSTEM_PROMPT, build_user_message(comments))
+        raw = llm.complete(SYSTEM_PROMPT, build_user_message(comments), json_schema=SUMMARY_SCHEMA)
     except LLMError as exc:
         code = "summary_timeout" if exc.kind == "timeout" else "summary_unavailable"
         raise APIError(503, code, exc.detail + ". Please try again later.") from exc

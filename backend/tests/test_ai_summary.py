@@ -19,8 +19,9 @@ class FakeLLM:
         self.error = error
         self.calls: list[tuple[str, str]] = []
 
-    def complete(self, system: str, user: str) -> str:
+    def complete(self, system: str, user: str, json_schema: dict | None = None) -> str:
         self.calls.append((system, user))
+        self.schema = json_schema
         if self.error:
             raise self.error
         return self.answer
@@ -207,6 +208,27 @@ def test_adapter_sends_openai_request_and_reads_reply():
     assert seen["url"] == "http://llm.test/v1/chat/completions"
     assert seen["auth"] == "Bearer k"
     assert seen["body"]["model"] == "m"
+    assert "response_format" not in seen["body"]
+
+
+def test_adapter_requests_structured_output_and_falls_back_on_400():
+    bodies = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        if "response_format" in bodies[-1]:
+            return httpx.Response(400, json={"error": "response_format not supported"})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "ok"}}]})
+
+    assert _client_with(handler).complete("s", "u", json_schema={"type": "object"}) == "ok"
+    assert bodies[0]["response_format"]["type"] == "json_schema"
+    assert "response_format" not in bodies[1]
+
+
+def test_summary_requests_the_points_schema(client, thread, use_llm):
+    fake = use_llm(FakeLLM(answer(("x", thread["ids"][:1]))))
+    client.post(f"/posts/{thread['post'].id}/summary", headers=thread["noor"])
+    assert fake.schema["required"] == ["points"]
 
 
 def test_adapter_maps_timeout():
