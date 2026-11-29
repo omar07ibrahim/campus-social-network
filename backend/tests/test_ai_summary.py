@@ -124,6 +124,21 @@ def test_markdown_fenced_json_is_accepted(client, thread, use_llm):
 
 
 @pytest.mark.parametrize(
+    "wrap",
+    [
+        "<think>The thread is about parts and dates.</think>\n{}",
+        "Reasoning without an opening tag...</think>\n\n{}",
+        "Here is the summary:\n{}\nHope this helps.",
+    ],
+)
+def test_reasoning_and_chatty_wrappers_are_removed(client, thread, use_llm, wrap):
+    use_llm(FakeLLM(wrap.format(answer(("Fine.", thread["ids"][:1])))))
+    res = client.post(f"/posts/{thread['post'].id}/summary", headers=thread["noor"])
+    assert res.status_code == 201
+    assert [p["text"] for p in res.json()["points"]] == ["Fine."]
+
+
+@pytest.mark.parametrize(
     "raw",
     [
         "Sure! Here is a summary of the thread.",
