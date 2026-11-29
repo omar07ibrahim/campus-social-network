@@ -1,61 +1,65 @@
-# 2.2 C4 — Level 3: Components of the Backend API
+# C4 — Components of the Backend API (as built)
 
-> Lead: Makar (backend component diagram, as assigned in the brief). Selected container:
-> **Backend API** — it holds every rule the requirements care about (authorization,
-> validation, moderation, concurrency, AI checks), so it is the container most worth
-> decomposing.
+> Owner: Makar. Each box is a module in `backend/app/`; arrows are the imports and calls
+> actually present in the code.
 
 ```mermaid
 flowchart LR
-    spa["<b>Web App</b><br/>[Container: React]<br/>Feed, editor, drafts, moderation UI"]
-    idp["<b>University sign-in</b><br/>[External system: OIDC]"]
-    llm["<b>LLM Provider</b><br/>[External system]"]
-    db[("<b>Database</b><br/>[Container: PostgreSQL]")]
+    spa["<b>Web App</b><br/>[Container: React + Vite]"]
+    llm["<b>LLM provider</b><br/>[External: OpenAI-compatible API<br/>LM Studio / hosted]"]
+    db[("<b>Database</b><br/>[Container: SQLite file]")]
 
-    subgraph api["Backend API — FastAPI container"]
+    subgraph api["Backend API — FastAPI container (backend/app)"]
         direction LR
-        auth["<b>Auth</b><br/>[FastAPI dependency]<br/>Session cookie, current user"]
-        subgraph routers[" "]
+        authr["<b>Auth router</b><br/>routers/auth.py<br/>register, login, /me"]
+        subgraph routers["REST routers"]
             direction TB
-            posts["<b>Posts & Comments router</b><br/>Create/list, Pydantic validation"]
-            groups["<b>Groups router</b><br/>Membership, officers, verification"]
-            drafts["<b>Drafts service</b><br/>Versioned saves, publish (ADR-04)"]
-            moderation["<b>Moderation service</b><br/>Reports, hide, appeals, audit"]
-            summary["<b>Summary service</b><br/>Visible comments, citation check (ADR-02)"]
+            posts["<b>Posts & comments</b><br/>routers/posts.py"]
+            groups["<b>Groups</b><br/>routers/groups.py"]
+            drafts["<b>Drafts</b><br/>routers/drafts.py<br/>version check"]
+            moderation["<b>Moderation</b><br/>routers/moderation.py"]
+            summaries["<b>AI summaries</b><br/>routers/summaries.py"]
         end
-        hub["<b>Realtime hub</b><br/>[WebSocket]<br/>Subscriptions, presence, per-recipient filtering"]
-        policy["<b>Access Policy</b><br/>[Python module]<br/>All visibility and role checks (ADR-01)"]
-        repo["<b>Repositories</b><br/>[SQLModel]<br/>Queries, transactions (ADR-03)"]
+        ws["<b>WebSocket endpoint</b><br/>routers/ws.py"]
+        hub["<b>Realtime hub</b><br/>realtime.py<br/>per-message access check"]
+        deps["<b>Auth dependency</b><br/>auth.py + security.py<br/>JWT, bcrypt"]
+        policy["<b>Access Policy</b><br/>policy.py"]
+        sanitize["<b>Sanitizer</b><br/>sanitize.py (nh3)"]
+        summary["<b>Summary service</b><br/>services/summary.py<br/>output checks"]
+        llmc["<b>LLM adapter</b><br/>services/llm.py<br/>timeout"]
+        orm["<b>Models & DB</b><br/>models.py, db.py<br/>SQLAlchemy"]
     end
 
-    spa -- "HTTPS/JSON (REST)" --> routers
-    spa -- "WebSocket" --> hub
-    spa -- "Sign-in redirect" --> auth
-    auth -- "OIDC" --> idp
+    spa -- "HTTPS/JSON + Bearer token" --> authr
+    spa -- "HTTPS/JSON + Bearer token" --> routers
+    spa -- "WebSocket ?token=" --> ws
+    routers --> deps
+    ws --> deps
     routers -- "may this user see/do this?" --> policy
-    hub -- "filter each event per recipient" --> policy
-    routers -- "publish events after writes" --> hub
-    routers -- "read/write" --> repo
-    summary -- "summarize(comments) HTTPS" --> llm
-    repo -- "SQL (asyncpg)" --> db
+    hub -- "filter every message" --> policy
+    routers -- "publish events" --> hub
+    ws -- "subscribe / presence" --> hub
+    posts --> sanitize
+    drafts --> sanitize
+    summaries --> summary
+    summary --> policy
+    summary --> llmc
+    llmc -- "POST /chat/completions" --> llm
+    routers --> orm
+    orm -- "SQL" --> db
 ```
 
 ## Responsibilities
-| Component | Responsible for | Not responsible for |
+
+| Component | Code | Responsible for |
 |---|---|---|
-| Auth | Turning the identity provider's answer into a session; rejecting non-university emails (FR-11) | Deciding what a user may see |
-| Access Policy | Every "may this user see/do this?" decision (FR-4, FR-6, FR-14, NFR-10) | Storing data |
-| Posts & Comments router | Request validation (Pydantic), creating/listing posts and comments | Visibility rules (asks Access Policy) |
-| Groups router | Membership, officer appointment, verification (FR-9, FR-12) | — |
-| Drafts service | Version check on save, conflict response with latest draft, publish (FR-7, NFR-8) | Live presence (Realtime hub) |
-| Moderation service | Reports, hide/remove, appeals, writing moderation and audit rows in one transaction (NFR-5, NFR-12) | — |
-| Summary service | Selecting visible comments, calling the LLM adapter, dropping uncited points (FR-8, FR-15) | Choosing the model vendor (adapter config) |
-| Realtime hub | WebSocket connections, subscriptions, presence, delivering events (FR-13, NFR-4) | Accepting writes — all writes go through REST |
-| Repositories | SQL queries, transactions, optimistic-lock `UPDATE` | Business rules |
-
-The proof of concept (`backend/main.py`) contains a minimal version of the Posts router
-only: Pydantic validation and an in-memory list in place of Repositories.
-
-The five boxes in the inner frame are drawn together because they share the same three
-dependencies (Access Policy, Realtime hub, Repositories); the table above lists each one's
-responsibility separately.
+| Auth router + dependency | `routers/auth.py`, `auth.py`, `security.py` | Registration limited to the university domain, bcrypt hashes, JWT issue/check, current user (FR-11) |
+| Access Policy | `policy.py` | Every visibility and role decision; used by REST, the hub and the summary service (ADR-01) |
+| Posts & comments | `routers/posts.py` | Feed filtered in SQL, rich-text posts, comments (FR-1..FR-4) |
+| Groups | `routers/groups.py` | Join/leave, officers, verification; triggers a live access recheck (FR-9, FR-12) |
+| Drafts | `routers/drafts.py` | Versioned saves, 409 with the current draft, publish once (FR-7, ADR-04) |
+| Moderation | `routers/moderation.py`, `audit.py` | Reports, hiding, one appeal by a second moderator, audit rows (FR-5/6/10/14) |
+| Sanitizer | `sanitize.py` | nh3 allow-list on every rich-text save (ADR-06) |
+| WebSocket endpoint + hub | `routers/ws.py`, `realtime.py` | Token check, channels, presence, delivering events only to allowed users (FR-13) |
+| Summary service + LLM adapter | `services/summary.py`, `services/llm.py` | Visible-data prompt, model call with timeout, output checks (FR-8, FR-15, ADR-02) |
+| Models & DB | `models.py`, `db.py` | Tables and constraints (see `er-diagram.md`), sessions |
