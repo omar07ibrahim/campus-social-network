@@ -1,8 +1,9 @@
 """Request and response bodies. Field examples appear in docs/openapi.json."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, model_validator
 
 Trimmed = Annotated[str, StringConstraints(strip_whitespace=True)]
 
@@ -71,3 +72,150 @@ class Health(BaseModel):
 
     status: Literal["ok"] = "ok"
     ai_configured: bool
+
+
+# --- communities ------------------------------------------------------------
+
+
+class GroupCreate(BaseModel):
+    """New group; the creator becomes its first officer."""
+
+    name: Annotated[Trimmed, StringConstraints(min_length=2, max_length=100)] = Field(
+        examples=["Photography Club"]
+    )
+    description: Annotated[Trimmed, StringConstraints(max_length=500)] = ""
+
+
+class GroupOut(ORMModel):
+    """A group as listed to any signed-in user."""
+
+    id: int
+    name: str
+    description: str
+    verified: bool
+    member_count: int = 0
+    my_role: Literal["member", "officer"] | None = None
+
+
+class MemberOut(BaseModel):
+    """A member of a group (visible to members of that group)."""
+
+    user: UserPublic
+    role: Literal["member", "officer"]
+
+
+class RoleUpdate(BaseModel):
+    """Officer appointment or removal."""
+
+    role: Literal["member", "officer"]
+
+
+# --- publishing -------------------------------------------------------------
+
+
+class PostCreate(BaseModel):
+    """New post. ``content_html`` is cleaned on the server; visible text 1-1000 chars."""
+
+    content_html: str = Field(
+        max_length=20000,
+        examples=["<h2>Build night</h2><p>Thursday <strong>6pm</strong>, lab 1B</p>"],
+    )
+    visibility: Literal["campus", "group"] = "campus"
+    group_id: int | None = Field(default=None, description="Required when visibility is group")
+
+    @model_validator(mode="after")
+    def _group_matches_visibility(self):
+        """Group posts need a group; campus posts must not have one (mirrors the DB rule)."""
+        if (self.visibility == "group") != (self.group_id is not None):
+            raise ValueError(
+                "group_id is required for group posts and not allowed for campus posts"
+            )
+        return self
+
+
+class GroupRef(ORMModel):
+    """Short group reference embedded in posts."""
+
+    id: int
+    name: str
+    verified: bool
+
+
+class PostOut(ORMModel):
+    """A post as returned to someone allowed to see it."""
+
+    id: int
+    author: UserPublic
+    group: GroupRef | None
+    visibility: Literal["campus", "group"]
+    content_html: str
+    status: Literal["published", "hidden"]
+    created_at: datetime
+    comment_count: int = 0
+
+
+class CommentCreate(BaseModel):
+    """Plain-text comment."""
+
+    content: Annotated[Trimmed, StringConstraints(min_length=1, max_length=1000)] = Field(
+        examples=["Thursday works for me"]
+    )
+
+
+class CommentOut(ORMModel):
+    """A comment under a post."""
+
+    id: int
+    post_id: int
+    author: UserPublic
+    content: str
+    created_at: datetime
+
+
+# --- moderation -------------------------------------------------------------
+
+
+class ReasonBody(BaseModel):
+    """A short reason (report, hide decision, summary flag)."""
+
+    reason: Annotated[Trimmed, StringConstraints(min_length=3, max_length=500)] = Field(
+        examples=["Spam link"]
+    )
+
+
+class ReportOut(ORMModel):
+    """An open report, shown in the moderation queue."""
+
+    id: int
+    post_id: int
+    reason: str
+    created_at: datetime
+
+
+class AppealCreate(BaseModel):
+    """The author's single appeal."""
+
+    statement: Annotated[Trimmed, StringConstraints(min_length=3, max_length=1000)] = Field(
+        examples=["This was an official club announcement, not spam."]
+    )
+
+
+class AppealDecision(BaseModel):
+    """A second moderator's decision on an appeal."""
+
+    outcome: Literal["restored", "upheld"]
+    note: Annotated[Trimmed, StringConstraints(max_length=1000)] = ""
+
+
+class ModerationRecordOut(ORMModel):
+    """A hide decision and the state of its appeal."""
+
+    id: int
+    post_id: int
+    decided_by: int
+    reason: str
+    decided_at: datetime
+    appeal_status: Literal["none", "pending", "restored", "upheld"]
+    appeal_statement: str | None
+    appeal_decided_by: int | None
+    appeal_note: str | None
