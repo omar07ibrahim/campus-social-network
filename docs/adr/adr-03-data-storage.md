@@ -1,41 +1,38 @@
 # ADR-03: Data Storage Approach
 
-- **Status:** Accepted
+- **Status:** Accepted — revised 2026-11-29 for Assignment 2 (supersedes the 2026-10-05 PostgreSQL decision)
 - **Owner:** Makar
-- **Date:** 2026-10-05 (first draft 2026-09-29)
-- **Feasibility review:** Omar — fine for the frontend, no direct impact beyond the API contract.
-- **Related:** NFR-2, NFR-5, NFR-9, NFR-12, ADR-01, ADR-04, `diagrams/er-diagram.md`
+- **Related:** NFR-2, NFR-5, NFR-9, NFR-12, ADR-01, ADR-04, `docs/diagrams/er-diagram.md`
 
 ## Context
-The POC keeps posts in memory. Assignment 2 needs persistent users, groups, memberships,
-posts, comments, drafts, reports, moderation records, summaries and an audit log. The data
-is strongly linked (post → group → membership → user; moderation record → post → moderator),
-and two rules are critical: a moderation decision must never be half-written (NFR-5), and
-two officers saving the same draft must not overwrite each other (NFR-8).
+Assignment 1 chose PostgreSQL 16 with async SQLModel and Alembic. Building Assignment 2 added
+a constraint we had not weighed enough: the teaching team must start the product **from a
+fresh clone by following the README alone**, and the brief states that SQLite is sufficient.
+A Postgres requirement means Docker or a local server install on every grader's machine,
+which is a likely point of failure during the oral exam. The data is still relational, and the
+integrity rules (visibility ⇔ group, second moderator, one report per user, versioned drafts)
+still matter.
 
 ## Options considered
-1. **Document store (MongoDB)** — flexible schema and quick start, but our data is relational;
-   joins, uniqueness ("one report per user per post") and cross-document consistency would
-   have to be rebuilt in application code.
-2. **SQLite** — zero setup and fine for the POC, but a single writer lock and no managed
-   backups make concurrent drafts (ADR-04) and the recovery target (NFR-9) hard.
-3. **PostgreSQL** — foreign keys, CHECK and UNIQUE constraints express the policies in
-   `er-diagram.md`; transactions make "hide post + write record" atomic; managed hosting gives
-   point-in-time recovery; well supported by FastAPI through SQLModel/SQLAlchemy and Alembic.
+1. **Keep PostgreSQL (Docker Compose)** — production-like, but adds Docker to setup and to the
+   oral-exam demo; nothing in our pilot-scale requirements needs it yet.
+2. **SQLite through SQLAlchemy 2.0** — a single file, no install; supports foreign keys (when
+   switched on), CHECK and UNIQUE constraints and transactions — everything our rules use.
+3. **Document store** — already rejected in Assignment 1: the data is relational.
 
 ## Decision
-PostgreSQL 16, accessed from FastAPI through SQLModel (SQLAlchemy) with the async `asyncpg`
-driver, and Alembic for migrations. Local development runs Postgres in Docker Compose.
-Not used in the Assignment 1 POC, which deliberately stays in memory (see `docs/poc.md`).
+Option 2. SQLite file `backend/campusconnect.db`, SQLAlchemy 2.0 ORM with **synchronous**
+sessions (FastAPI runs sync endpoints in a thread pool), `PRAGMA foreign_keys=ON` on every
+connection, tables created at start-up with `create_all`. `DATABASE_URL` is a setting, so
+moving to PostgreSQL later is a configuration change plus a driver.
 
 ## Consequences
-- **Positive:** Policy rules become database constraints (visibility ⇔ group, second
-  moderator ≠ first, unique report), so a bug in one endpoint cannot break them (NFR-5).
-- **Positive:** Optimistic locking for drafts is one conditional `UPDATE … WHERE version = ?`
-  (ADR-04) — no extra infrastructure.
-- **Positive:** Point-in-time recovery on the managed service meets RPO 15 min (NFR-9).
-- **Negative:** Every schema change needs a migration and review; slower than a schemaless store.
-- **Negative:** Team must run Docker for local development; mitigated by one
-  `docker-compose up` command in the A2 README.
-- **Follow-up:** If the live feed (NFR-1) gets slow at pilot scale, add read indexes or a
-  cache before considering a different store.
+- **Positive:** `pip install` + `python -m scripts.seed` is the whole database setup; data
+  survives restarts (A2 requirement); every test gets a fresh database file.
+- **Positive:** All Assignment 1 integrity rules are kept as database constraints (ER diagram).
+- **Negative:** SQLite allows one writer at a time — fine for a demo and a pilot, not for
+  thousands of concurrent writers. NFR-1/NFR-2 are therefore verified only at demo scale
+  (`docs/requirements-status.md`).
+- **Negative:** No migration tool: schema changes need `python -m scripts.seed --reset`.
+  Acceptable for a course release; Alembic is the next step before real users.
+- **Negative:** No point-in-time recovery (NFR-9); recovery means copying the database file.
