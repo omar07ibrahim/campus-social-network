@@ -70,7 +70,8 @@ Summaries call an **OpenAI-compatible chat-completions API from the backend only
 | **LM Studio** — load e.g. *Qwen2.5 7B Instruct*, start the local server | `LLM_BASE_URL=http://localhost:1234/v1`, `LLM_MODEL=<model id shown by LM Studio>` |
 | **Hosted API** (your own key) | `LLM_BASE_URL=https://api.openai.com/v1`, `LLM_MODEL=gpt-4o-mini`, `LLM_API_KEY=sk-…` |
 
-`LLM_TIMEOUT_SECONDS` (default 20) limits every model call. With no model configured, or the
+`LLM_TIMEOUT_SECONDS` (default 20) limits every model call. The first call after a local model
+starts can take longer while the model loads; click *Summarise* again or raise the timeout. With no model configured, or the
 model unreachable, the product starts and works normally; the *Summarise* button then shows a
 clear message. Threads need `SUMMARY_MIN_COMMENTS` comments (default 20; the demo thread
 *Robotics build night* has 24).
