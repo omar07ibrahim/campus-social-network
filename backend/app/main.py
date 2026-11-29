@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import db
 from app.errors import install_error_handlers
-from app.routers import auth, groups, moderation, posts
+from app.routers import auth, drafts, groups, moderation, posts, summaries, ws
 from app.schemas import Health
 from app.settings import get_settings
 
@@ -44,7 +44,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     install_error_handlers(app)
-    for module in (auth, groups, posts, moderation):
+    for module in (auth, groups, posts, drafts, moderation, summaries, ws):
         app.include_router(module.router)
 
     @app.get("/health", response_model=Health, tags=["meta"])

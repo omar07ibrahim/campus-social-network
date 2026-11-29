@@ -10,6 +10,7 @@ from app.auth import get_current_user
 from app.db import get_db
 from app.errors import APIError, error_responses
 from app.models import Group, GroupMembership, User
+from app.realtime import recheck_user
 from app.schemas import GroupCreate, GroupOut, MemberOut, RoleUpdate, UserPublic
 
 router = APIRouter(prefix="/groups", tags=["groups"])
@@ -121,6 +122,7 @@ def leave_group(
             raise APIError(409, "last_officer", "Appoint another officer before leaving")
     db.delete(membership)
     db.commit()
+    recheck_user(user.id)  # drop live channels (drafts, group posts) at once
 
 
 @router.put(
@@ -147,6 +149,7 @@ def set_member_role(
     membership.role = body.role
     audit.record(db, user.id, "role_change", "group", group_id, user_id=user_id, role=body.role)
     db.commit()
+    recheck_user(user_id)  # a removed officer leaves draft channels immediately
     return MemberOut(user=UserPublic.model_validate(db.get(User, user_id)), role=membership.role)
 
 

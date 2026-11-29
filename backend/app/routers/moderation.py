@@ -16,6 +16,7 @@ from app.auth import get_current_user
 from app.db import get_db
 from app.errors import APIError, error_responses
 from app.models import ModerationRecord, Post, Report, User
+from app.realtime import publish
 from app.schemas import (
     AppealCreate,
     AppealDecision,
@@ -61,7 +62,9 @@ def report_post(
         db.rollback()
         raise APIError(409, "already_reported", "You have already reported this post") from exc
     db.refresh(report)
-    return report
+    out = ReportOut.model_validate(report)
+    publish("moderation", {"type": "report.created", "report": out.model_dump(mode="json")})
+    return out
 
 
 @router.get(
@@ -101,6 +104,13 @@ def hide_post(
     db.flush()
     audit.record(db, user.id, "hide_post", "post", post.id, record_id=record.id, reason=body.reason)
     db.commit()
+    # Tell clients that showed this post to drop it. Audience = who could see it before.
+    group_id, visibility = post.group_id, post.visibility
+    publish(
+        "feed",
+        {"type": "post.hidden", "post_id": post.id},
+        lambda db_, u: visibility == "campus" or policy.is_member(db_, u.id, group_id),
+    )
     return record
 
 

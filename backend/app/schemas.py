@@ -219,3 +219,74 @@ class ModerationRecordOut(ORMModel):
     appeal_statement: str | None
     appeal_decided_by: int | None
     appeal_note: str | None
+
+
+# --- collaboration (drafts) ---------------------------------------------------
+
+
+class DraftCreate(BaseModel):
+    """New shared draft in a group."""
+
+    title: Annotated[Trimmed, StringConstraints(min_length=1, max_length=200)] = Field(
+        examples=["Build night announcement"]
+    )
+    content_html: str = Field(default="", max_length=20000)
+
+
+class DraftUpdate(BaseModel):
+    """Save based on the version you loaded. A stale version is refused with 409."""
+
+    title: Annotated[Trimmed, StringConstraints(min_length=1, max_length=200)]
+    content_html: str = Field(max_length=20000)
+    version: int = Field(ge=1, examples=[3], description="The version this edit is based on")
+
+
+class DraftPublish(BaseModel):
+    """Publish the draft as a post of its group."""
+
+    version: int = Field(ge=1, examples=[4])
+    visibility: Literal["campus", "group"] = "group"
+
+
+class DraftOut(ORMModel):
+    """A shared draft with its optimistic-lock version."""
+
+    id: int
+    group_id: int
+    title: str
+    content_html: str
+    version: int
+    editor: UserPublic
+    published_post_id: int | None
+    updated_at: datetime
+
+
+class ConflictResponse(BaseModel):
+    """409 body for a stale save: the current draft, so the client can merge."""
+
+    detail: str = Field(examples=["The draft changed since you loaded it"])
+    code: Literal["version_conflict", "already_published"]
+    current: DraftOut
+
+
+# --- AI summaries -------------------------------------------------------------
+
+
+class SummaryPointOut(BaseModel):
+    """One summary sentence with the comments it is based on."""
+
+    text: str = Field(examples=["Most people prefer Thursday at 6pm."])
+    source_comment_ids: list[int] = Field(examples=[[3, 4, 19]])
+
+
+class SummaryOut(BaseModel):
+    """A checked, stored AI summary."""
+
+    id: int
+    post_id: int
+    points: list[SummaryPointOut]
+    comment_count: int = Field(description="Comments in the thread when it was generated")
+    model: str = Field(examples=["qwen2.5-7b-instruct"])
+    flag_count: int
+    created_at: datetime
+    label: str = "AI-generated summary - check the linked comments"

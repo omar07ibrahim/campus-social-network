@@ -12,6 +12,7 @@ from app.auth import get_current_user
 from app.db import get_db
 from app.errors import APIError, error_responses
 from app.models import Comment, Group, Post, User
+from app.realtime import Audience, publish
 from app.sanitize import clean_html, plain_text
 from app.schemas import CommentCreate, CommentOut, PostCreate, PostOut
 
@@ -26,6 +27,18 @@ def to_post_out(db: Session, post: Post) -> PostOut:
     out = PostOut.model_validate(post)
     out.comment_count = count or 0
     return out
+
+
+def post_audience(post_id: int) -> Audience:
+    """Per-recipient rule for live post events: only users who may see the post now."""
+
+    def _check(db: Session, user: User) -> bool:
+        post = db.get(Post, post_id)
+        return (
+            post is not None and post.status == "published" and policy.can_view_post(db, user, post)
+        )
+
+    return _check
 
 
 @router.get("/posts", response_model=list[PostOut], responses=error_responses(401, 403, 404))
@@ -85,7 +98,13 @@ def create_post(
     db.add(post)
     db.commit()
     db.refresh(post)
-    return to_post_out(db, post)
+    out = to_post_out(db, post)
+    publish(
+        "feed",
+        {"type": "post.created", "post": out.model_dump(mode="json")},
+        post_audience(post.id),
+    )
+    return out
 
 
 @router.get("/posts/{post_id}", response_model=PostOut, responses=error_responses(401, 404))
@@ -129,4 +148,7 @@ def create_comment(
     db.add(comment)
     db.commit()
     db.refresh(comment)
-    return comment
+    out = CommentOut.model_validate(comment)
+    # The post:<id> channel itself is access-checked per recipient by the hub.
+    publish(f"post:{post_id}", {"type": "comment.created", "comment": out.model_dump(mode="json")})
+    return out

@@ -77,10 +77,10 @@ class Post(Base):
 
     __tablename__ = "posts"
     __table_args__ = (
+        # Group posts need a group. Campus posts may name one too: an officer publishing a
+        # group announcement to the whole campus (drafts, ADR-04).
         CheckConstraint(
-            "(visibility = 'campus' AND group_id IS NULL) "
-            "OR (visibility = 'group' AND group_id IS NOT NULL)",
-            name="ck_posts_visibility_group",
+            "visibility = 'campus' OR group_id IS NOT NULL", name="ck_posts_visibility_group"
         ),
         CheckConstraint(_in("status", ("published", "hidden")), name="ck_posts_status"),
     )
