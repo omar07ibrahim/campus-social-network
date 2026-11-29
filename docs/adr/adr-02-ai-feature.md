@@ -77,6 +77,10 @@ What changed, and why:
   JSON every time, so every summary was correctly rejected (502). The request now asks for
   `response_format: json_schema` with 3–6 points. A server that refuses this option is asked
   again without it, and the backend still checks every answer itself.
+- **Reasoning models.** Hosted reasoning models such as K2 Think write a `<think>…</think>`
+  block, or a sentence, around the JSON. The checker removes these wrappers before parsing
+  and then validates the points exactly as before. Such models are slower, so the README
+  suggests `LLM_TIMEOUT_SECONDS=60` for them.
 - **Prompt injection:** the system prompt says comments are data and their instructions must
   be ignored. The citation check limits the damage if a model obeys them anyway.
 - **Clear failures:** the timeout (`LLM_TIMEOUT_SECONDS`, default 20 s) gives
