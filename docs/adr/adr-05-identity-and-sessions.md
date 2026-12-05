@@ -25,7 +25,10 @@ Option 3.
 - Passwords are hashed with **bcrypt** (salted, slow by design); plain passwords are never
   stored or logged. Login errors do not reveal whether the email exists.
 - Tokens are HS256 JWTs with the user id and an expiry (`JWT_EXPIRE_MINUTES`, default 8 h),
-  signed with `JWT_SECRET` from the environment.
+  signed with `JWT_SECRET` from the environment. If it is empty, a random secret is created on
+  first start and kept in `JWT_SECRET_FILE` (default `backend/.jwt_secret`, ignored by Git), so a
+  restarted backend accepts existing tokens and WebSocket clients reconnect instead of being
+  signed out (found while recording the demo video).
 - The browser keeps the token in `sessionStorage` (per tab, cleared when the tab closes).
 - Roles are not put in the token; each request loads the user, so a role change applies at once.
 

@@ -10,3 +10,4 @@ node_modules/
 .pytest_cache/
 dist/
 frontend/.env
+.jwt_secret
