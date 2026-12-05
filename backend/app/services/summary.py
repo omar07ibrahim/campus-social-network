@@ -95,6 +95,8 @@ def _parse_json_answer(raw: str) -> object:
     fence or add a sentence around it. Those wrappers are removed; the JSON itself is then
     validated as strictly as before.
     """
+    if not isinstance(raw, str) or not raw.strip():
+        raise UnusableOutput("empty reply")
     text = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
     if "</think>" in text:  # opening tag sent by the chat template, not in the reply
         text = text.rsplit("</think>", 1)[1]

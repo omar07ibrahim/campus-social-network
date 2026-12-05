@@ -143,6 +143,8 @@ def test_reasoning_and_chatty_wrappers_are_removed(client, thread, use_llm, wrap
     [
         "Sure! Here is a summary of the thread.",
         '{"points": "none"}',
+        "",
+        "<think>Still thinking when the token budget ran out",
         answer(("Only fake ids", [424242])),
     ],
 )
@@ -261,6 +263,19 @@ def test_adapter_maps_server_error_and_bad_shape():
     assert exc.value.kind == "unavailable"
     with pytest.raises(LLMError):
         _client_with(lambda r: httpx.Response(200, json={"unexpected": True})).complete("s", "u")
+
+
+def test_adapter_turns_null_content_into_empty_reply():
+    # e.g. a reasoning model that used its whole token budget on hidden thinking
+    reply = {"choices": [{"message": {"content": None, "reasoning": "..."}}]}
+    assert _client_with(lambda r: httpx.Response(200, json=reply)).complete("s", "u") == ""
+
+
+def test_null_model_reply_gives_clear_502_not_a_crash(client, thread, use_llm):
+    use_llm(FakeLLM(None))
+    res = client.post(f"/posts/{thread['post'].id}/summary", headers=thread["noor"])
+    assert res.status_code == 502
+    assert res.json()["code"] == "summary_unusable"
 
 
 def test_no_model_configured_means_ai_off(monkeypatch):
