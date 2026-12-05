@@ -13,6 +13,7 @@ AI feature summarises long comment threads with links to the comments behind eac
 | Design | C4, ER, sequence diagrams; ADRs | [`docs/diagrams/`](docs/diagrams), [`docs/adr/`](docs/adr) |
 | Status | Requirements, evidence, known limits | [`docs/requirements-status.md`](docs/requirements-status.md) |
 | Summary | 3-page PDF: diagrams, changes since A1, ownership | [`docs/summary.pdf`](docs/summary.pdf) |
+| Demo video | 3.5-minute walkthrough of the release, with subtitles | [`docs/demo/CampusConnect_A2_demo.mp4`](docs/demo/CampusConnect_A2_demo.mp4) |
 
 ## Requirements
 - Python **3.11 or newer**
