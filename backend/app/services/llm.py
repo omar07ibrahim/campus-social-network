@@ -76,7 +76,11 @@ class OpenAICompatibleClient:
                     payload.pop("response_format")
                     response = http.post(url, json=payload, headers=headers)
                 response.raise_for_status()
-                return response.json()["choices"][0]["message"]["content"]
+                content = response.json()["choices"][0]["message"]["content"]
+                # Some servers send "content": null, e.g. when a reasoning model spends its whole
+                # token budget thinking. Treat that as an empty reply, which the output check
+                # rejects with a clear 502, instead of crashing later.
+                return content if isinstance(content, str) else ""
         except httpx.TimeoutException as exc:
             raise LLMError("timeout", f"The model did not answer within {self.timeout:g}s") from exc
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError) as exc:
